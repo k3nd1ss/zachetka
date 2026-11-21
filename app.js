@@ -7,7 +7,24 @@ const STORAGE_KEY = "student-diary-data";
 
 // Внутри данных хранится короткий код, а на экране показывается русский текст
 const CONTROL_LABELS = { credit: "Зачёт", diffCredit: "Дифзачёт", exam: "Экзамен" };
-const RESULT_LABELS = { none: "Не сдавал", passed: "Сдал", failed: "Провалил" };
+const RESULT_LABELS = { none: "Не сдавал", passed: "Сдал", failed: "Не сдал" };
+const CREDIT_RESULTS = { none: "Не сдавал", passed: "Зачёт", failed: "Незачёт" };
+const GRADE_RESULTS = {
+  none: "Не сдавал", satisfactory: "Удовлетворительно (3)",
+  good: "Хорошо (4)", excellent: "Отлично (5)", failed: "Не сдал"
+};
+
+// Старое «сдал» остаётся сданным без выдуманной числовой оценки.
+function subjectPassed(subject) {
+  return ["passed", "satisfactory", "good", "excellent"].includes(subject.result);
+}
+
+function getResultLabels(subject) {
+  if (subject.control === "credit") return CREDIT_RESULTS;
+  return subject.result === "passed"
+    ? { ...GRADE_RESULTS, passed: "Сдал (оценка не указана)" }
+    : GRADE_RESULTS;
+}
 const WORK_TYPE_LABELS = { lab: "Лабораторная", rgr: "РГР", other: "Другое" };
 const WORK_STATUS_LABELS = {
   todo: "Не сделана",
@@ -169,7 +186,7 @@ function normalizeSubject(raw) {
     variant: toVariant(raw.variant),
     semester: toSemester(raw.semester) || 1,
     control: pickAllowed(raw.control, CONTROL_LABELS, "credit"),
-    result: pickAllowed(raw.result, RESULT_LABELS, "none"),
+    result: pickAllowed(raw.result, { ...RESULT_LABELS, ...GRADE_RESULTS }, "none"),
     works: works.filter(isObject).map(normalizeWork),
   };
 }
@@ -192,12 +209,12 @@ function isPastSemester(subject) {
 
 // Долг: семестр уже прошёл, а итог не «сдал»
 function isDebt(subject) {
-  return isPastSemester(subject) && subject.result !== "passed";
+  return isPastSemester(subject) && !subjectPassed(subject);
 }
 
 // Закрытый предмет: семестр прошёл, итог «сдал»
 function isClosed(subject) {
-  return isPastSemester(subject) && subject.result === "passed";
+  return isPastSemester(subject) && subjectPassed(subject);
 }
 
 // Всё остальное показывается во вкладке «Предметы»
@@ -314,6 +331,18 @@ function createField(labelText, control) {
 // Компактная строка формы: подпись слева, поле справа, как в «Контактах» iPhone.
 // Так форма предмета целиком помещается на экран и не нужно её прокручивать
 function createRowField(labelText, control) {
+  if (control.tagName === "SELECT" && control.name === "status") {
+    const display = createElement("span", "editor-status-text");
+    const refresh = () => {
+      display.textContent = control.selectedOptions[0].text;
+      control.parentElement.classList.toggle("editor-status-long", control.value === "rejected");
+    };
+    const field = createElement("label", "field field-row editor-status");
+    field.append(createElement("span", "field-label", labelText), control, display);
+    control.addEventListener("change", refresh);
+    refresh();
+    return field;
+  }
   const field = createElement("label", "field field-row");
   field.append(createElement("span", "field-label", labelText), control);
   return field;
@@ -714,8 +743,7 @@ function openSubjectForm(subject, forDebt) {
     ),
     createGroup(
       createSemesterField("Семестр", semesterInput, true),
-      createRowField("Контроль", createSelect("control", CONTROL_LABELS, values.control)),
-      createRowField("Итог", createSelect("result", RESULT_LABELS, values.result))
+      createRowField("Контроль", createSelect("control", CONTROL_LABELS, values.control))
     ),
     error
   );
@@ -756,7 +784,7 @@ function submitSubjectForm(form, error, subject, forDebt) {
     variant: toVariant(fields.get("variant")),
     semester: toSemester(fields.get("semester")),
     control: fields.get("control"),
-    result: fields.get("result"),
+    result: subject ? subject.result : "none",
   };
 
   error.textContent = validateSubject(values, forDebt && subject === null);
@@ -765,6 +793,7 @@ function submitSubjectForm(form, error, subject, forDebt) {
   }
 
   if (subject) {
+    if (subject.control !== values.control && subjectPassed(subject)) values.result = "passed";
     Object.assign(subject, values);
   } else {
     // Новую карточку сразу разворачиваем, чтобы можно было добавить работы
@@ -1360,7 +1389,7 @@ function createSubjectMeta(subject) {
   const parts = [
     formatSemester(subject.semester),
     CONTROL_LABELS[subject.control],
-    "Итог: " + RESULT_LABELS[subject.result],
+
   ];
   if (subject.variant !== "") {
     parts.unshift("Вариант " + subject.variant);
@@ -1596,6 +1625,23 @@ function createCardDetails(subject, view) {
   return nodes;
 }
 
+// Итог доступен прямо в карточке, даже когда работы свёрнуты.
+function createSubjectResult(subject) {
+  const labels = getResultLabels(subject);
+  const row = createElement("label", "subject-result");
+  const select = createSelect("subjectResult", labels, subject.result);
+  select.className = "status-select";
+  select.setAttribute("aria-label", CONTROL_LABELS[subject.control] + ": итог по предмету «" + subject.name + "»");
+  select.addEventListener("change", () => {
+    subject.result = select.value;
+    updateData();
+  });
+  const pill = createElement("span", "status result-" + subject.result);
+  pill.append(createElement("span", "status-label", labels[subject.result]), select);
+  row.append(createElement("span", "result-title", CONTROL_LABELS[subject.control]), pill);
+  return row;
+}
+
 function createSubjectCard(subject, getWorksView) {
   const view = getWorksView(subject);
   // При включённом фильтре карточки открыты: иначе результат фильтра не был бы виден
@@ -1612,7 +1658,9 @@ function createSubjectCard(subject, getWorksView) {
 
   const card = createElement("article", "card group");
   card.classList.toggle("is-expanded", expanded);
-  card.append(createCardToggle(subject, expanded, locked), createProgress(subject), details);
+  card.classList.toggle("subject-complete", subjectPassed(subject) &&
+    subject.works.length > 0 && countSubmitted(subject) === subject.works.length);
+  card.append(createCardToggle(subject, expanded, locked), createProgress(subject), createSubjectResult(subject), details);
   return card;
 }
 

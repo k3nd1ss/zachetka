@@ -614,7 +614,7 @@ select.input,
 /* «Это 3 курс» — мелко под полем семестра */
 .field-row .field-hint {
   grid-column: 2;
-  margin: -10px 0 8px;
+  margin: 5px 0 10px;
   padding-left: 10px;
 }
 
@@ -1802,3 +1802,22 @@ select {
     margin: 16px auto 0;
   }
 }
+
+/* Итог предмета: отдельная строка между информацией и работами. */
+.subject-result { display:flex; align-items:center; gap:12px; justify-content:space-between; padding:8px 16px; min-width:0; }
+.result-title { font-size:16px; }
+.subject-result .status { max-width:65%; }
+.result-none { background:rgba(142,142,147,.24); color:#e5e5ea; }
+.result-failed, .result-satisfactory { background:rgba(255,69,58,.22); color:#ff8a80; }
+.result-good { background:rgba(255,214,10,.16); color:#ffd60a; }
+.result-passed, .result-excellent { background:rgba(48,209,88,.2); color:#4ee17a; }
+.result-satisfactory .status-label { font-size:12px; line-height:1.25; }
+.card.subject-complete { background:rgba(22,92,47,.42); box-shadow:inset 0 0 0 1px rgba(78,225,122,.35); }
+/* Прозрачный select сохраняет клавиатуру и меню, текст свободно переносится. */
+.editor-status { position:relative; }
+.editor-status > select.input { grid-column:2; grid-row:1; opacity:0; z-index:1; width:100%; }
+.editor-status-text { grid-column:2; grid-row:1; padding:8px 30px 8px 10px; font-size:17px; line-height:1.3; pointer-events:none; }
+.editor-status-long .editor-status-text { font-size:13px; }
+.editor-status:has(select:focus-visible) .editor-status-text { outline:2px solid var(--accent-text); outline-offset:-4px; border-radius:8px; }
+
+.subject-result .status-label { white-space:normal; overflow-wrap:anywhere; }
