@@ -25,7 +25,7 @@ function getResultLabels(subject) {
     ? { ...GRADE_RESULTS, passed: "Сдал (оценка не указана)" }
     : GRADE_RESULTS;
 }
-const WORK_TYPE_LABELS = { lab: "Лабораторная", rgr: "РГР", other: "Другое" };
+const WORK_TYPE_LABELS = { lab: "Лабораторная", rgr: "РГР", course: "Курсовая", other: "Другое" };
 const WORK_STATUS_LABELS = {
   todo: "Не сделана",
   inProgress: "В работе",
@@ -76,6 +76,7 @@ function createEmptyData() {
   return {
     currentSemester: null,
     accentColor: DEFAULT_ACCENT,
+    snow: false,
     avatarSeed: 0,
     profile: normalizeProfile({}),
     subjects: [],
@@ -155,6 +156,7 @@ function normalizeData(raw) {
   return {
     currentSemester: toSemester(raw.currentSemester),
     accentColor: toAccentColor(raw.accentColor),
+    snow: raw.snow === true,
     // Номер узора аватара: целое число, в старых данных его нет — тогда 0
     avatarSeed: Number.isInteger(raw.avatarSeed) && raw.avatarSeed >= 0 ? raw.avatarSeed % 1000000 : 0,
     profile: normalizeProfile(isObject(raw.profile) ? raw.profile : {}),
@@ -184,6 +186,7 @@ function normalizeSubject(raw) {
     teacher: toText(raw.teacher),
     // В старых данных варианта нет: тогда он просто пустой
     variant: toVariant(raw.variant),
+    cardColor: parseHex(toText(raw.cardColor)) || "",
     semester: toSemester(raw.semester) || 1,
     control: pickAllowed(raw.control, CONTROL_LABELS, "credit"),
     result: pickAllowed(raw.result, { ...RESULT_LABELS, ...GRADE_RESULTS }, "none"),
@@ -236,7 +239,7 @@ function countSubmitted(subject) {
   return subject.works.filter((work) => work.status === "submitted").length;
 }
 
-// Порядок типов в списке: сначала лабораторные, потом РГР, потом остальное
+// Порядок типов в списке: сначала лабораторные, затем РГР, курсовые и остальные
 const WORK_TYPE_ORDER = Object.keys(WORK_TYPE_LABELS);
 
 // Сортирует работы для показа: по типу, затем по названию.
@@ -745,6 +748,7 @@ function openSubjectForm(subject, forDebt) {
       createSemesterField("Семестр", semesterInput, true),
       createRowField("Контроль", createSelect("control", CONTROL_LABELS, values.control))
     ),
+    createCardPalette(values.cardColor || ""),
     error
   );
   // Удаление — внизу формы, как в приложениях iPhone
@@ -753,6 +757,7 @@ function openSubjectForm(subject, forDebt) {
   }
 
   openSheet(getSubjectFormTitle(subject, forDebt), "Сохранить", form);
+  initColorSection();
 }
 
 function getSubjectFormTitle(subject, forDebt) {
@@ -784,6 +789,7 @@ function submitSubjectForm(form, error, subject, forDebt) {
     variant: toVariant(fields.get("variant")),
     semester: toSemester(fields.get("semester")),
     control: fields.get("control"),
+    cardColor: fields.get("cardColor"),
     result: subject ? subject.result : "none",
   };
 
@@ -793,7 +799,7 @@ function submitSubjectForm(form, error, subject, forDebt) {
   }
 
   if (subject) {
-    if (subject.control !== values.control && subjectPassed(subject)) values.result = "passed";
+    if (values.control === "credit" && subjectPassed(subject)) values.result = "passed";
     Object.assign(subject, values);
   } else {
     // Новую карточку сразу разворачиваем, чтобы можно было добавить работы
@@ -1182,24 +1188,40 @@ function isPresetColor(color) {
 }
 
 // Отмечает выбранный кружок и показывает текущий цвет в строке «Свой цвет»
+// В форме предмета цвет хранится в черновике до нажатия «Сохранить».
+function paletteColor() {
+  const draft = modal.querySelector('[name="cardColor"]');
+  return draft ? draft.value : data.accentColor;
+}
+
 function showSelectedColor() {
-  const color = data.accentColor;
+  const color = paletteColor();
+  const sample = modal.querySelector(".card-sample");
+  if (sample) {
+    sample.style.backgroundColor = color;
+    sample.classList.toggle("default-sample", !color);
+  }
   for (const swatch of document.querySelectorAll(".swatch")) {
     swatch.setAttribute("aria-pressed", String(swatch.dataset.color === color));
   }
   const dot = document.querySelector(".custom-dot");
   if (dot) {
-    dot.classList.toggle("custom-dot-active", !isPresetColor(color));
+    dot.classList.toggle("custom-dot-active", !!color && !isPresetColor(color));
     dot.style.setProperty("--dot-color", color);
-    dot.style.color = getTextColorOn(color);
-    document.getElementById("preview-dot").style.background = color;
+    dot.style.color = getTextColorOn(color || data.accentColor);
+    document.getElementById("preview-dot").style.background = color || data.accentColor;
   }
 }
 
-function setAccentColor(color) {
-  data.accentColor = color;
-  applyTheme();
-  saveData();
+function setPaletteColor(color) {
+  const draft = modal.querySelector('[name="cardColor"]');
+  if (draft) {
+    draft.value = color;
+  } else {
+    data.accentColor = color;
+    applyTheme();
+    saveData();
+  }
   showSelectedColor();
 }
 
@@ -1213,7 +1235,7 @@ function updateSliderTracks(h, s, l) {
 
 // Ставит ползунки в положение, соответствующее текущему цвету
 function syncSliders() {
-  const { h, s, l } = hexToHsl(data.accentColor);
+  const { h, s, l } = hexToHsl(paletteColor() || data.accentColor);
   document.getElementById("slider-h").value = h;
   document.getElementById("slider-s").value = s;
   document.getElementById("slider-l").value = l;
@@ -1222,7 +1244,7 @@ function syncSliders() {
 
 function syncHexInput() {
   const input = document.getElementById("hex-input");
-  input.value = data.accentColor.toUpperCase();
+  input.value = (paletteColor() || data.accentColor).toUpperCase();
   input.removeAttribute("aria-invalid");
 }
 
@@ -1231,7 +1253,7 @@ function applySliders() {
   const s = Number(document.getElementById("slider-s").value);
   const l = Number(document.getElementById("slider-l").value);
   updateSliderTracks(h, s, l);
-  setAccentColor(hslToHex(h, s, l));
+  setPaletteColor(hslToHex(h, s, l));
   syncHexInput();
 }
 
@@ -1248,7 +1270,7 @@ function applyHexInput(input) {
     return;
   }
   input.removeAttribute("aria-invalid");
-  setAccentColor(color);
+  setPaletteColor(color);
   syncSliders();
 }
 
@@ -1260,9 +1282,8 @@ function createSwatch(color) {
   swatch.style.color = getTextColorOn(color.value);
   swatch.title = color.name;
   swatch.setAttribute("aria-label", color.name);
-  swatch.setAttribute("aria-pressed", String(color.value === data.accentColor));
   swatch.addEventListener("click", () => {
-    setAccentColor(color.value);
+    setPaletteColor(color.value);
     syncSliders();
     syncHexInput();
   });
@@ -1297,10 +1318,10 @@ function createHexRow() {
   return row;
 }
 
-function createCustomPanel() {
+function createCustomPanel(color) {
   const panel = createElement("div", "custom-panel");
   panel.id = "custom-panel";
-  panel.hidden = isPresetColor(data.accentColor);
+  panel.hidden = !color || isPresetColor(color);
   panel.append(
     createHexRow(),
     createSlider("slider-h", "Оттенок", 360),
@@ -1326,18 +1347,69 @@ function createCustomToggle(panel) {
   return toggle;
 }
 
-function createColorSection() {
-  const block = createElement("div", "settings-block");
+function createPalette(color) {
   const swatches = createElement("div", "swatches");
   swatches.append(...ACCENT_COLORS.map(createSwatch));
-  const panel = createCustomPanel();
+  const panel = createCustomPanel(color);
+  return createGroup(swatches, createCustomToggle(panel), panel);
+}
+
+function createCardPalette(color) {
+  const details = createElement("details", "card-palette");
+  const title = createElement("summary", "custom-toggle");
+  title.append(createElement("span", "custom-label", "Цвет карточки"),
+    createElement("span", "card-sample"), createIcon("chevron"));
+  const palette = createPalette(color);
+  palette.append(createRowButton("Без оттенка", () => {
+    setPaletteColor("");
+    initColorSection();
+  }));
+  details.append(title, createInput("cardColor", "hidden", color), palette);
+  return details;
+}
+
+function createColorSection() {
+  const block = createElement("div", "settings-block");
+  const palette = createPalette(data.accentColor);
+  const toggle = createElement("button", "custom-toggle snow-toggle", "Снегопад");
+  toggle.type = "button";
+  toggle.setAttribute("role", "switch");
+  toggle.setAttribute("aria-checked", String(data.snow));
+  toggle.addEventListener("click", () => {
+    data.snow = !data.snow;
+    toggle.setAttribute("aria-checked", String(data.snow));
+    updateSnow();
+    saveData();
+  });
+  palette.append(toggle);
   block.append(
     createSectionHeader("Цвет оформления"),
-    createGroup(swatches, createCustomToggle(panel), panel),
+    palette,
     createFootnote("Фон и кнопки перекрашиваются сразу.")
   );
   return block;
 }
+
+// Снежинки создаются один раз и двигаются средствами CSS.
+function updateSnow() {
+  const layer = document.getElementById("snow");
+  if (!data.snow || REDUCED_MOTION.matches) {
+    layer.replaceChildren();
+    return;
+  }
+  if (layer.childElementCount) return;
+  for (let i = 0; i < 48; i++) {
+    const flake = createElement("span", "snowflake");
+    flake.style.left = Math.random() * 100 + "%";
+    flake.style.width = 2 + Math.random() * 2 + "px";
+    flake.style.opacity = 0.3 + Math.random() * 0.5;
+    flake.style.animationDuration = 16 + Math.random() * 16 + "s";
+    flake.style.animationDelay = -Math.random() * 32 + "s";
+    layer.append(flake);
+  }
+}
+
+REDUCED_MOTION.addEventListener("change", updateSnow);
 
 // Заполняет панель цвета: это можно сделать, только когда она уже на странице
 function initColorSection() {
@@ -1386,11 +1458,7 @@ function updateAndClose() {
 }
 
 function createSubjectMeta(subject) {
-  const parts = [
-    formatSemester(subject.semester),
-    CONTROL_LABELS[subject.control],
-
-  ];
+  const parts = [formatSemester(subject.semester)];
   if (subject.variant !== "") {
     parts.unshift("Вариант " + subject.variant);
   }
@@ -1603,6 +1671,9 @@ function createCardToggle(subject, expanded, locked) {
 
   const text = createElement("span", "card-toggle-text");
   text.append(createElement("span", "card-title", subject.name), createSubjectMeta(subject));
+  if (isSubjectComplete(subject) && subjectPassed(subject)) {
+    text.append(createElement("span", "passed-badge", "✓ Сдано"));
+  }
   const chevron = createElement("span", "card-chevron");
   chevron.append(createIcon("chevron"));
   toggle.append(text, chevron);
@@ -1658,8 +1729,10 @@ function createSubjectCard(subject, getWorksView) {
 
   const card = createElement("article", "card group");
   card.classList.toggle("is-expanded", expanded);
-  card.classList.toggle("subject-complete", subjectPassed(subject) &&
-    subject.works.length > 0 && countSubmitted(subject) === subject.works.length);
+  if (subject.cardColor) {
+    card.style.setProperty("--card-color", subject.cardColor);
+    card.classList.add("tinted");
+  }
   card.append(createCardToggle(subject, expanded, locked), createProgress(subject), createSubjectResult(subject), details);
   return card;
 }
@@ -2029,6 +2102,7 @@ const TAB_RENDERERS = {
 };
 
 function render() {
+  updateSnow();
   applyTheme();
   renderTabs();
   document.getElementById("content").replaceChildren(...TAB_RENDERERS[currentTab]());

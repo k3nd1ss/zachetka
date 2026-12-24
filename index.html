@@ -17,7 +17,7 @@
        ?v=… — номер версии. Браузер хранит файлы в кеше, и после обновления сайта
        мог бы показать старый style.css. Новый номер — новый адрес, и файл скачается заново.
        При каждой публикации увеличивай номер здесь и у app.js внизу страницы -->
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <!-- Фон: размытые шары, которые красятся в цвет оформления -->
@@ -27,6 +27,7 @@
     <span class="orb orb-3"></span>
   </div>
 
+  <div id="snow" aria-hidden="true"></div>
   <header class="app-header">
     <h1 class="app-title">
       <!-- Значок нарисован прямо здесь, поэтому перекрашивается вместе с оформлением -->
@@ -99,6 +100,6 @@
   <dialog id="picker" class="picker" aria-label="Выбор варианта"></dialog>
 
   <!-- Номер версии тот же, что у style.css: файлы обновляются вместе -->
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

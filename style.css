@@ -547,6 +547,7 @@ textarea.input {
 
 /* Свой значок-стрелка у выпадающих списков */
 select.input,
+.editor-status-text,
 .status {
   padding-right: 34px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ebebf5' stroke-opacity='.64' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -1807,12 +1808,93 @@ select {
 .subject-result { display:flex; align-items:center; gap:12px; justify-content:space-between; padding:8px 16px; min-width:0; }
 .result-title { font-size:16px; }
 .subject-result .status { max-width:65%; }
-.result-none { background:rgba(142,142,147,.24); color:#e5e5ea; }
-.result-failed, .result-satisfactory { background:rgba(255,69,58,.22); color:#ff8a80; }
-.result-good { background:rgba(255,214,10,.16); color:#ffd60a; }
-.result-passed, .result-excellent { background:rgba(48,209,88,.2); color:#4ee17a; }
+.result-none { background-color:rgba(142,142,147,.24); color:#e5e5ea; }
+.result-failed, .result-satisfactory { background-color:rgba(255,69,58,.22); color:#ff8a80; }
+.result-good { background-color:rgba(255,214,10,.16); color:#ffd60a; }
+.result-passed, .result-excellent { background-color:rgba(48,209,88,.2); color:#4ee17a; }
 .result-satisfactory .status-label { font-size:12px; line-height:1.25; }
-.card.subject-complete { background:rgba(22,92,47,.42); box-shadow:inset 0 0 0 1px rgba(78,225,122,.35); }
+
+/* Тёмная подложка сохраняет читаемость даже у светлых оттенков. */
+.content .card.tinted {
+  background: linear-gradient(115deg, #121216ad, #121216e0), var(--card-color);
+}
+
+.passed-badge {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 3px 9px;
+  border: 1px solid #2e7d32;
+  border-radius: 20px;
+  color: #2e7d32;
+  background: white;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card-palette {
+  background: var(--sheet-group);
+  border-radius: var(--radius);
+}
+
+.card-palette summary { list-style: none; }
+.card-palette summary::-webkit-details-marker { display: none; }
+.card-palette summary .icon { width: 18px; height: 18px; color: var(--label-2); }
+.card-palette[open] summary .icon { transform: rotate(90deg); }
+.card-sample {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #ffffff50;
+}
+.default-sample { background: linear-gradient(135deg, transparent 46%, #ffffff80 47% 53%, transparent 54%); }
+
+.snow-toggle { justify-content: space-between; padding-right: 16px; }
+.snow-toggle::after {
+  content: "";
+  width: 51px;
+  height: 31px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 15.5px center, white 13px, transparent 14px) #636366;
+  background-size: 71px 100%;
+  transition: background-position .2s, background-color .2s;
+}
+.snow-toggle[aria-checked="true"]::after {
+  background-color: var(--accent-bar);
+  background-position: 20px 0;
+}
+
+#snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.snowflake {
+  position: absolute;
+  top: -6px;
+  aspect-ratio: 1;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 0 4px #ffffff66;
+  animation: snowfall linear infinite;
+}
+
+@keyframes snowfall {
+  0% { transform: translate(-2vw, 0); }
+  50% { transform: translate(2vw, 52vh); }
+  100% { transform: translate(-1vw, 104vh); }
+}
+
+@media (max-width: 359px) {
+  .swatches { padding-inline: 10px; column-gap: 4px; }
+  .field-row { grid-template-columns: 108px minmax(0, 1fr); font-size: 15px; }
+  .sheet-header .modal-title { white-space: normal; font-size: 15px; }
+  .field-row .editor-status-text { padding-left: 4px; padding-right: 22px; }
+  .subject-result { padding-inline: 10px; gap: 5px; }
+  .result-satisfactory .status-label { font-size: 11px; }
+}
 /* Прозрачный select сохраняет клавиатуру и меню, текст свободно переносится. */
 .editor-status { position:relative; }
 .editor-status > select.input { grid-column:2; grid-row:1; opacity:0; z-index:1; width:100%; }
